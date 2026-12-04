@@ -22,7 +22,10 @@ import threading
 import time
 from typing import Any, Callable
 
-EXIT_COMPLETED, EXIT_ERROR, EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OVERLOADED, EXIT_TIMEOUT, EXIT_IDLE = 0, 1, 2, 3, 4, 5, 6
+from ctl_common import (EXIT_COMPLETED, EXIT_ERROR, EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OVERLOADED, EXIT_TIMEOUT,
+                        EXIT_IDLE, STATUS_BY_EXIT, add_prompt_args, add_wait_args, emit, event_logger, read_prompt,
+                        utf8_stdio)
+
 SUB_AGENT_SOURCES = ["subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther", "unknown"]
 NOISY = ("thread/tokenUsage/updated", "account/rateLimits/updated", "thread/goal/cleared", "configWarning",
          "remoteControl/status/changed", "warning", "deprecationNotice", "mcpServer/startupStatus/updated")
@@ -154,17 +157,6 @@ class Client:
         self.sock.close()
 
 
-def read_prompt(args: argparse.Namespace) -> str:
-    if args.file:
-        with open(args.file, encoding="utf-8") as fh:
-            return fh.read()
-    if args.prompt == "-":
-        return sys.stdin.read()
-    if not args.prompt:
-        sys.exit("prompt required (argument, '-' for stdin, or --file)")
-    return args.prompt
-
-
 def text_input(prompt: str) -> list[dict[str, Any]]:
     return [{"type": "text", "text": prompt}]
 
@@ -200,10 +192,6 @@ def final_message(c: Client, thread_id: str, turn_id: str) -> str:
     items = c.call("thread/items/list", {"threadId": thread_id, "turnId": turn_id, "limit": 50,
                                          "sortDirection": "desc"})["data"]
     return next((i["item"].get("text", "") for i in items if i["item"].get("type") == "agentMessage"), "")
-
-
-def emit(args: argparse.Namespace, payload: dict[str, Any], human: str) -> None:
-    print(json.dumps(payload, ensure_ascii=False) if args.json else human, flush=True)
 
 
 def describe_event(msg: dict[str, Any]) -> str | None:
@@ -289,22 +277,13 @@ def wait_turn(c: Client, args: argparse.Namespace, thread_id: str, turn_id: str 
         if not turn:
             sys.exit(f"turn {turn_id or '(latest)'} not found in thread {thread_id}")
         turn_id = turn["id"]
-    log = open(args.log, "a", encoding="utf-8") if args.log else None
-
-    def on_line(line: str) -> None:
-        stamped = time.strftime("[%H:%M:%S] ") + line
-        if log:
-            log.write(stamped + "\n")
-            log.flush()
-        if args.verbose:
-            print(stamped, file=sys.stderr, flush=True)
+    on_line, log = event_logger(args)
 
     if turn:
         code = {"completed": EXIT_COMPLETED, "interrupted": EXIT_INTERRUPTED}.get(turn["status"], EXIT_FAILED)
     else:
         code = follow(c, args, thread_id, turn_id, on_line)
-    status = {EXIT_COMPLETED: "completed", EXIT_FAILED: "failed", EXIT_INTERRUPTED: "interrupted",
-              EXIT_OVERLOADED: "overloaded", EXIT_TIMEOUT: "running", EXIT_IDLE: "idle"}[code]
+    status = STATUS_BY_EXIT[code]
     message = final_message(c, thread_id, turn_id) if code not in (EXIT_TIMEOUT, EXIT_IDLE) else ""
     if log:
         log.write(time.strftime("[%H:%M:%S] ") + f"result: {status}\n")
@@ -314,7 +293,10 @@ def wait_turn(c: Client, args: argparse.Namespace, thread_id: str, turn_id: str 
 
 
 def start_turn(c: Client, args: argparse.Namespace, thread_id: str) -> int:
-    turn = c.call("turn/start", {"threadId": thread_id, "input": text_input(read_prompt(args))})["turn"]
+    params: dict[str, Any] = {"threadId": thread_id, "input": text_input(read_prompt(args))}
+    if getattr(args, "effort", None):
+        params["effort"] = args.effort
+    turn = c.call("turn/start", params)["turn"]
     if args.wait:
         return wait_turn(c, args, thread_id, turn["id"], started=True)
     emit(args, {"thread": thread_id, "turn": turn["id"]}, f"thread {thread_id}\nturn {turn['id']}")
@@ -409,22 +391,18 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def prompt_args(p: argparse.ArgumentParser) -> None:
-        p.add_argument("prompt", nargs="?", help="prompt text, or '-' to read stdin")
-        p.add_argument("-f", "--file", help="read prompt from a UTF-8 file")
+    prompt_args = add_prompt_args
 
     def wait_args(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--timeout", type=float, default=0, help="seconds to wait; 0 = until the turn ends")
-        p.add_argument("--idle", type=float, default=0,
-                       help="return exit 6 when the running turn emits no event for this many seconds")
-        p.add_argument("--log", help="append timestamped events to this file")
-        p.add_argument("-v", "--verbose", action="store_true", help="stream events to stderr")
+        add_wait_args(p)
         p.add_argument("--keep-on-overload", action="store_true",
                        help="do not interrupt the turn when upstream reports overload")
 
     def run_args(p: argparse.ArgumentParser) -> None:
         p.add_argument("--cwd", help="working directory (start: default current directory)")
         p.add_argument("--model", help="model override")
+        p.add_argument("--effort", choices=["minimal", "low", "medium", "high", "xhigh"],
+                       help="reasoning effort override for this turn")
         p.add_argument("--sandboxed", dest="full_access", action="store_false",
                        help="keep the configured approval/sandbox policy instead of never + danger-full-access")
         p.add_argument("--wait", action="store_true", help="wait for the new turn like `wait`")
@@ -468,9 +446,7 @@ def main() -> int:
     args = ap.parse_args()
     if args.cmd == "start" and not args.cwd:
         args.cwd = os.getcwd()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
+    utf8_stdio()
     try:
         c = Client()
     except Exception as exc:  # noqa: BLE001 - surface any startup failure as a CLI error

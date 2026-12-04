@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" width="1000" height="760" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+  <title>Agent Ops 通信与调度架构</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font-size: 20px; font-weight: 700; fill: #0f172a; }
+    .h { font-size: 15px; font-weight: 700; fill: #0f172a; }
+    .t { font-size: 12.5px; fill: #334155; }
+    .s { font-size: 11.5px; fill: #64748b; }
+    .lbl { font-size: 12px; fill: #475569; }
+    .up { font-size: 12px; fill: #0f766e; }
+    .line { stroke: #475569; stroke-width: 1.6; fill: none; }
+    .line-up { stroke: #0f766e; stroke-width: 1.6; fill: none; }
+    .dash { stroke: #94a3b8; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+  </style>
+
+  <rect x="0" y="0" width="1000" height="760" fill="#ffffff"/>
+  <text x="30" y="38" class="title">Agent Ops 通信与调度架构</text>
+  <text x="30" y="60" class="s">星型拓扑 · 控制面与执行面分离 · 事件驱动等待 · 退出码即调度协议</text>
+
+  <!-- 用户 -->
+  <rect x="420" y="80" width="160" height="46" rx="8" fill="#f1f5f9" stroke="#64748b"/>
+  <text x="500" y="109" text-anchor="middle" class="h">用户</text>
+
+  <!-- 用户 ↔ 主 Agent -->
+  <line x1="480" y1="126" x2="480" y2="166" class="line" marker-end="url(#arrow)"/>
+  <text x="472" y="150" text-anchor="end" class="lbl">需求 / 授权</text>
+  <line x1="520" y1="166" x2="520" y2="126" class="line-up" marker-end="url(#arrow-up)"/>
+  <text x="528" y="150" class="up">结果 / 需用户决定的事项</text>
+
+  <!-- 主 Agent -->
+  <rect x="290" y="166" width="420" height="90" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.8"/>
+  <text x="500" y="194" text-anchor="middle" class="h">主 Agent（决定做什么、做成什么样）</text>
+  <text x="500" y="218" text-anchor="middle" class="t">澄清需求 · 拍板方向 · 依赖拓扑与槽位 · 分配 owner</text>
+  <text x="500" y="240" text-anchor="middle" class="t">验收交付 · 语义合并 · 停下汇报的裁决</text>
+
+  <!-- 看门狗 -->
+  <rect x="760" y="166" width="210" height="90" rx="10" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="865" y="192" text-anchor="middle" class="h">后台 wait + 看门狗</text>
+  <text x="865" y="212" text-anchor="middle" class="t">结束时通知主 Agent</text>
+  <text x="865" y="230" text-anchor="middle" class="t">--idle N 无事件 → 退出码 6</text>
+  <text x="865" y="251" text-anchor="middle" class="s">读日志 → steer → 重新 wait</text>
+  <line x1="710" y1="200" x2="758" y2="200" class="line" marker-end="url(#arrow)"/>
+  <line x1="758" y1="226" x2="712" y2="226" class="line-up" marker-end="url(#arrow-up)"/>
+
+  <!-- 主 Agent ↔ 控制器 -->
+  <line x1="440" y1="256" x2="440" y2="300" class="line" marker-end="url(#arrow)"/>
+  <text x="432" y="284" text-anchor="end" class="lbl">任务包（意图 / 决定 / 完成标准 / 授权）</text>
+  <line x1="560" y1="300" x2="560" y2="256" class="line-up" marker-end="url(#arrow-up)"/>
+  <text x="568" y="284" class="up">交付摘要 + 退出码</text>
+  <line x1="865" y1="256" x2="865" y2="300" class="dash"/>
+
+  <!-- 控制器 -->
+  <rect x="60" y="300" width="910" height="86" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="1.6"/>
+  <text x="515" y="326" text-anchor="middle" class="h">控制器 CLI（无状态短连接，可经 SSH 调用远程机器上的同一套控制器）</text>
+  <text x="515" y="350" text-anchor="middle" class="t">start · send · steer · interrupt · wait · status / list</text>
+  <text x="515" y="372" text-anchor="middle" class="s">退出码：0 完成 · 1 调用错误 · 2 失败 · 3 被打断 · 4 上游过载（熔断） · 5 总超时 · 6 空闲超时</text>
+
+  <!-- 控制器 → 后端 -->
+  <line x1="280" y1="386" x2="280" y2="422" class="line" marker-end="url(#arrow)"/>
+  <line x1="750" y1="386" x2="750" y2="422" class="line" marker-end="url(#arrow)"/>
+  <text x="290" y="410" class="lbl">本地 socket RPC</text>
+  <text x="760" y="410" class="lbl">spawn 后台进程 / 读事件文件</text>
+
+  <!-- 模式 A -->
+  <rect x="60" y="422" width="440" height="92" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+  <text x="280" y="448" text-anchor="middle" class="h">模式 A：常驻 daemon</text>
+  <text x="280" y="467" text-anchor="middle" class="t">daemon 持有会话与运行中的轮次</text>
+  <text x="280" y="487" text-anchor="middle" class="t">steer 运行中注入，下一步即采纳</text>
+  <text x="280" y="508" text-anchor="middle" class="s">interrupt 只结束模型轮次 · 会话对人可见、可接手</text>
+
+  <!-- 模式 B -->
+  <rect x="530" y="422" width="440" height="92" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6"/>
+  <text x="750" y="448" text-anchor="middle" class="h">模式 B：后台进程 + 事件文件</text>
+  <text x="750" y="467" text-anchor="middle" class="t">每轮一个脱离进程 · 任务经 stdin JSON 传入</text>
+  <text x="750" y="487" text-anchor="middle" class="t">runs/&lt;run-id&gt;/events.jsonl · 凭会话 ID 续接</text>
+  <text x="750" y="508" text-anchor="middle" class="s">steer = 结束进程树 + 完整新指令开新一轮</text>
+
+  <!-- 后端 → owner -->
+  <line x1="165" y1="514" x2="165" y2="548" class="line" marker-end="url(#arrow)"/>
+  <line x1="395" y1="514" x2="395" y2="548" class="line" marker-end="url(#arrow)"/>
+  <line x1="750" y1="514" x2="750" y2="548" class="line" marker-end="url(#arrow)"/>
+
+  <!-- owners -->
+  <rect x="60" y="548" width="210" height="66" rx="8" fill="#ffffff" stroke="#059669"/>
+  <text x="165" y="574" text-anchor="middle" class="h">owner A1</text>
+  <text x="165" y="597" text-anchor="middle" class="t">分支 + 独占 worktree</text>
+
+  <rect x="290" y="548" width="210" height="66" rx="8" fill="#ffffff" stroke="#059669"/>
+  <text x="395" y="574" text-anchor="middle" class="h">owner A2</text>
+  <text x="395" y="597" text-anchor="middle" class="t">分支 + 独占 worktree</text>
+
+  <rect x="530" y="548" width="440" height="66" rx="8" fill="#ffffff" stroke="#0284c7"/>
+  <text x="750" y="574" text-anchor="middle" class="h">owner B</text>
+  <text x="750" y="597" text-anchor="middle" class="t">分支 + 独占 worktree · 维护进度文件</text>
+
+  <text x="515" y="636" text-anchor="middle" class="s">owner 之间不直接通信，也不直接联系用户；每个交付边界只有一个 owner（决定怎么做）</text>
+
+  <!-- 证据层 -->
+  <line x1="280" y1="646" x2="280" y2="664" class="dash"/>
+  <line x1="750" y1="646" x2="750" y2="664" class="dash"/>
+  <rect x="60" y="664" width="910" height="66" rx="10" fill="#fefce8" stroke="#ca8a04"/>
+  <text x="515" y="690" text-anchor="middle" class="h">外部证据层（进度与验收的权威来源）</text>
+  <text x="515" y="713" text-anchor="middle" class="t">会话事件日志 · 提交 / diff · 测试结果 · 产物 · 进度文件 · 会话发现与交接包</text>
+</svg>

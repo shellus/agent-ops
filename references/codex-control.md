@@ -43,20 +43,15 @@ python <skill-dir>/scripts/codex_ctl.py archive <thread>
 
 ## 选择 Provider
 
-`start --provider <name>` 将 `modelProvider` 传给 `thread/start`，不加时沿用本机 `~/.codex/config.toml` 的 `model_provider`。Provider 在 `config.toml` 的 `[model_providers.<name>]` 中定义，密钥通过 `env_key` 引用环境变量。会话保存自己的 provider，之后 `send`、`steer`、`wait` 直接恢复会话，无需重复选择。
+`start`、`send` 的 `--model`、`--effort`（minimal/low/medium/high/xhigh）覆盖本轮模型与推理强度，未传时沿用会话或 `config.toml` 的设置；派活需要指定强度时每次 `send` 都显式传入。
 
-```bash
-python <skill-dir>/scripts/codex_ctl.py start --cwd <repo> --name <标题> --provider <name> --model <model> --file prompt.md
-```
+`start --provider <name>` 将 `modelProvider` 传给 `thread/start`，不加时沿用本机 `~/.codex/config.toml` 的 `model_provider`。Provider 在 `config.toml` 的 `[model_providers.<name>]` 中定义，密钥通过 `env_key` 引用本机环境变量，不写入配置文件。会话保存自己的 provider，之后 `send`、`steer`、`wait` 直接恢复会话，无需重复选择。
 
-- 使用非默认 provider 时同时传 `--model`；多个会话共用同一号池或额度时，并行派发容易 429。
-- 新增或修改 provider、密钥后，daemon 需要在无活动会话时重启才能读取；运行在该 daemon 内的 owner 不得自行重启，否则会中断自身轮次，由主 Agent 在其交付后重启。
-- Codex 没有第三方模型的元数据时，上下文窗口与自动压缩阈值按兜底值处理；模型可能受 Codex 基础指令影响自称 GPT，实际模型以会话 rollout 的 `turn_context` 为准。
-- `$CODEX_HOME/<name>.config.toml` 设置 `model_provider` 与 `model` 后，可用 `codex -p <name>` 手动使用，或用 `codex -p <name> resume` 审阅、接手会话。
+委派给 Antigravity 模型时不经 Codex provider 转接，直接用 [agy 会话控制](agy-control.md)。
 
 ## 远程机器
 
-在远程机器上执行该机器自己的脚本副本：`ssh <host> python3 <远程 skill-dir>/scripts/codex_ctl.py ...`。远程 skill 加载目录以该机器实际安装位置为准，先用 `ls` 核实，不写死路径。cwd 和 prompt 文件都是远程路径。
+在远程机器上执行该机器自己的脚本副本：`ssh <host> python3 <远程 skill-dir>/scripts/codex_ctl.py ...`。远程 skill 加载目录以该机器实际安装位置为准，先用 `ls` 核实，不写死路径。cwd 和 prompt 文件都是远程路径。Windows 主机的 SSH 默认 shell 可能是 PowerShell，`python3` 常常只是 WindowsApps 的应用商店占位程序，执行后不报错也不输出，因此改用 `python`。
 
 ## 等待
 
@@ -67,11 +62,11 @@ python <skill-dir>/scripts/codex_ctl.py start --cwd <repo> --name <标题> --pro
 
 ## 上游过载
 
-`wait` 收到 `serverOverloaded` 或消息含 overloaded 的错误时立即打断该轮并以退出码 4 返回。主 Agent 停止调度并向用户汇报，不自动重试，不换号池或模型。用户确认上游恢复后，用 `send` 在同一会话继续，说明上轮在哪一步中断。只有用户明确要求时才加 `--keep-on-overload`。
+`wait` 收到 `serverOverloaded` 或消息含 overloaded 的错误时立即打断该轮并以退出码 4 返回。主 Agent 停止调度并向用户汇报，不自动重试，不换上游账号或模型。用户确认上游恢复后，用 `send` 在同一会话继续，说明上轮在哪一步中断。只有用户明确要求时才加 `--keep-on-overload`。
 
 ## 已知限制
 
 - 打断只结束模型轮次，不终止它启动的命令；被打断的部署、构建或长命令会继续运行。打断后检查 daemon 子进程，确认是否需要手动处理。
-- daemon 启动时读取 Provider 配置和密钥；更换 Key 或号池后需要 `codex app-server daemon restart`，否则会持续 401 或沿用旧上游。重启会中断运行中的轮次，先用 `list` 确认没有 `active` 会话。
+- daemon 启动时读取 Provider 配置和密钥；更换 Key 或上游账号后需要 `codex app-server daemon restart`，否则会持续 401 或沿用旧上游。重启会中断运行中的轮次，先用 `list` 确认没有 `active` 会话。
 - `thread/turns/list` 读取持久化记录，刚执行 `turn/start` 时可能把新轮次报成 interrupted，新会话可能报 not supported；脚本以会话实时状态判断是否运行中，只对已结束的轮次读取持久化结果。
 - 由 `codex exec` 创建的旧会话仍可用 `send` 继续，但来源保持 `exec`，用户需用 `codex resume --include-non-interactive` 才能在列表中看到。需要用户审阅的长期任务，用 `start --name` 新建会话。

@@ -1,6 +1,6 @@
 # agent-ops
 
-让 Codex / Claude Code 像小团队一样协作的 Agent Skill：主 Agent 负责需求、方向和验收，被委派的 Agent 作为能力相当的同事负责实现，并提供查找历史会话、交接恢复和远程控制 Codex 会话的脚本。
+让 Codex / Claude Code 像小团队一样协作的 Agent Skill：主 Agent 负责需求、方向和验收，被委派的 Agent 作为能力相当的同事负责实现，并提供查找历史会话、交接恢复，以及控制 Codex / Antigravity CLI（agy）会话的脚本。
 
 > 前提：本 skill 假设主 Agent 与被委派的 Agent 能力相当，典型场景是 Claude Opus 调度 Codex 的前沿模型。用能力差距较大的模型（如 Opus 调度 Haiku）时，放权与精简任务包的规则并不合适。
 
@@ -14,6 +14,13 @@
 - **会话发现**：按 cwd、关键词跨 Codex 与 Claude 历史查找会话，生成 Claude JSONL 摘要与时间线，并自动标出疑似密钥。
 - **交接与恢复**：结构化交接包，明确何时继续原 owner、何时重试、何时接管。
 - **Codex 会话控制**：`codex_ctl.py` 通过 `codex app-server daemon` 启动、追加（steer）、打断、等待 Codex 会话，支持空闲看门狗、上游过载自动打断和远程机器；只依赖 Python 标准库，Linux 与 Windows 通用。
+- **agy 会话控制**：`agy_ctl.py` 以“后台进程 + 事件文件”方式控制 Antigravity CLI，命令形状、退出码和看门狗与 `codex_ctl.py` 一致。
+
+## 架构
+
+![架构图](architecture.svg)
+
+主 Agent 通过无状态的控制器 CLI 调度各 owner，会话由外部进程持有；统一的 `start / send / steer / interrupt / wait / status` 原语加退出码构成调度协议，`wait` 在后台运行并带空闲看门狗。完整说明（含两种后端适配模式、消息协议与最小实现）见 [ARCHITECTURE.md](ARCHITECTURE.md)，可据此在其他平台上实现同等方案。
 
 ## 让 Agent 代为安装
 
@@ -47,16 +54,20 @@ git clone https://github.com/shellus/agent-ops ~/.agents/skills/agent-ops
 
 - Python 3.10+（脚本只用标准库）
 - 控制 Codex 会话需要支持 `codex app-server daemon` 的 Codex CLI
+- 控制 agy 会话需要已安装并登录的 Antigravity CLI（`agy`）
 
 ## 目录
 
 ```text
 SKILL.md                            入口：角色模型、工作流选择、共同原则
+ARCHITECTURE.md                     通信与调度架构说明
+architecture.svg                    架构图
 references/team-orchestration.md    分解、委派、worktree、验收与返工
 references/session-discovery.md     查找与总结当前/历史会话
 references/handoff-and-recovery.md  交接、重试与接管
 references/codex-control.md         Codex 会话控制
-scripts/                            会话查询、JSONL 摘要/时间线、codex_ctl.py
+references/agy-control.md           agy 会话控制及与 Codex 的差异
+scripts/                            会话查询、JSONL 摘要/时间线、codex_ctl.py、agy_ctl.py
 ```
 
 ## 许可

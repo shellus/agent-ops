@@ -26,12 +26,13 @@ description: "Coordinate, inspect, and continue work across peer-level agents (e
 - 查找当前或历史会话、搜索对话、核实 Agent 状态、提取事实：读取 [会话发现](references/session-discovery.md)。
 - 接管、中断恢复、重试、重新分配或继续原任务：读取 [交接与恢复](references/handoff-and-recovery.md)。
 - 启动、复用、追加、打断或等待 Codex 会话（含远程机器）：读取 [Codex 会话控制](references/codex-control.md)。
+- 委派给 Antigravity CLI（agy）：先读 [Codex 会话控制](references/codex-control.md) 的通用流程，再读 [agy 会话控制](references/agy-control.md)。
 
 ## 工具优先级
 
-1. 委派目标以用户当次指定或全局指令为准。目标是 Codex 时用 `scripts/codex_ctl.py`，不用 `codex exec` 配合后台进程和 `kill`；目标是当前平台的 Agent 时用平台原生的委派、消息、等待、中断和恢复能力。
+1. 委派目标以用户当次指定或全局指令为准。目标是 Codex 时用 `scripts/codex_ctl.py`，不用 `codex exec` 配合后台进程和 `kill`；目标是 agy 时用 `scripts/agy_ctl.py`，不经 Codex provider 转接；目标是当前平台的 Agent 时用平台原生的委派、消息、等待、中断和恢复能力。
 2. 能继续原 Agent 时优先继续，不因方便另起一个拥有重叠职责的 Agent。
-3. 原生能力和 `codex_ctl.py` 无法覆盖外部或历史会话时，使用本 skill 的查询脚本。
+3. 原生能力、`codex_ctl.py` 和 `agy_ctl.py` 无法覆盖外部或历史会话时，使用本 skill 的查询脚本。
 4. 仅在脚本和原生能力都不足时检查进程、文件描述符或底层会话存储；不要用“最新文件”猜测会话身份。
 
 ## 共同原则
